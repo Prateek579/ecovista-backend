@@ -60,8 +60,12 @@ const dailyEntrySchema = new mongoose.Schema({
     dinner: { type: mealSchema, default: () => ({}) },
   },
   waste: {
-    type: [wasteEntrySchema],
-    default: [],
+    entries: {
+      type: [wasteEntrySchema],
+      default: [],
+    },
+    skipped: { type: Boolean, default: false },
+    submitted: { type: Boolean, default: false },
   },
   electricity: {
     entries: {
@@ -110,17 +114,17 @@ dailyEntrySchema.methods.recalculateTotals = function () {
   });
 
   // Waste
-  if (this.waste && this.waste.length > 0) {
-    this.waste.forEach((w) => {
-      totalEmission += w.co2Emission || 0;
-      totalSaving += w.co2Saving || 0;
+  if (this.waste?.entries && this.waste.entries.length > 0 && !this.waste.skipped) {
+    this.waste.entries.forEach((w) => {
+      totalEmission += w?.co2Emission || 0;
+      totalSaving += w?.co2Saving || 0;
     });
   }
 
   // Electricity
   if (this.electricity?.entries && this.electricity.entries.length > 0) {
     this.electricity.entries.forEach((e) => {
-      totalEmission += e.co2Emission || 0;
+      totalEmission += e?.co2Emission || 0;
     });
   }
 

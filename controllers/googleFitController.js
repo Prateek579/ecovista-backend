@@ -1,7 +1,16 @@
 const crypto = require('crypto');
+const axios = require('axios');
+const { OAuth2Client } = require('google-auth-library');
+const User = require('../models/User');
 const DailyEntry = require('../models/DailyEntry');
 const GoogleFitLog = require('../models/GoogleFitLog');
 const { calculateGoogleFitSavings } = require('../utils/co2Calculator');
+
+const client = new OAuth2Client(
+  process.env.GOOGLE_CLIENT_ID,
+  process.env.GOOGLE_CLIENT_SECRET,
+  'postmessage'
+);
 
 async function getOrCreateEntry(userId, date) {
   let entry = await DailyEntry.findOne({ userId, date });
@@ -74,16 +83,104 @@ exports.syncGoogleFit = async (req, res) => {
 };
 
 /**
+ * POST /api/googlefit/connect
+ * Exchange code for refresh token
+ */
+exports.connectGoogleFit = async (req, res) => {
+  try {
+    const { code } = req.body;
+    if (!code) return res.status(400).json({ error: 'Code is required' });
+
+    const { tokens } = await client.getToken(code);
+    
+    // Save refresh token to user
+    const user = await User.findById(req.userId);
+    user.googleRefreshToken = tokens.refresh_token || user.googleRefreshToken;
+    user.isGoogleConnected = true;
+    await user.save();
+
+    res.json({ message: 'Google Fit connected successfully', isGoogleConnected: true });
+  } catch (error) {
+    console.error('Connect Google Fit error:', error);
+    res.status(500).json({ error: 'Failed to connect Google Fit' });
+  }
+};
+
+/**
+ * GET /api/googlefit/auto-sync
+ * Fetch data using stored refresh token
+ */
+exports.autoSyncGoogleFit = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user || !user.googleRefreshToken) {
+      return res.status(400).json({ error: 'Google Fit not connected' });
+    }
+
+    // Get fresh access token
+    client.setCredentials({ refresh_token: user.googleRefreshToken });
+    const { token } = await client.getAccessToken();
+
+    const date = req.query.date || getTodayStr();
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfDay = now.getTime();
+
+    // Fetch from Google
+    const response = await axios.post(
+      'https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate',
+      {
+        aggregateBy: [{ dataTypeName: 'com.google.distance.delta' }],
+        bucketByActivityType: { minDurationMillis: 0 },
+        startTimeMillis: startOfDay,
+        endTimeMillis: endOfDay,
+      },
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    );
+
+    let walkingKm = 0, runningKm = 0, cyclingKm = 0;
+    if (response.data.bucket) {
+      response.data.bucket.forEach(bucket => {
+        const distance = bucket.dataset[0]?.point[0]?.value[0]?.fpVal || 0;
+        const distKm = distance / 1000;
+        if (bucket.activity === 7) walkingKm += distKm;
+        else if (bucket.activity === 8) runningKm += distKm;
+        else if (bucket.activity === 1) cyclingKm += distKm;
+      });
+    }
+
+    const { co2Saving } = calculateGoogleFitSavings(walkingKm, runningKm, cyclingKm);
+    const entry = await getOrCreateEntry(req.userId, date);
+    entry.googleFit = { walkingKm, runningKm, cyclingKm, co2Saving, synced: true };
+    entry.recalculateTotals();
+    await entry.save();
+
+    res.json({ googleFit: entry.googleFit, isGoogleConnected: true });
+  } catch (error) {
+    console.error('Auto sync error:', error);
+    // If refresh token is invalid, disconnect
+    if (error.message?.includes('invalid_grant')) {
+      await User.findByIdAndUpdate(req.userId, { isGoogleConnected: false, googleRefreshToken: null });
+    }
+    res.status(500).json({ error: 'Auto sync failed' });
+  }
+};
+
+/**
  * GET /api/googlefit
  * Get today's Google Fit data
  */
 exports.getGoogleFit = async (req, res) => {
   try {
+    const user = await User.findById(req.userId);
     const date = req.query.date || getTodayStr();
     const entry = await DailyEntry.findOne({ userId: req.userId, date });
 
     res.json({
       googleFit: entry?.googleFit || null,
+      isGoogleConnected: user.isGoogleConnected,
       date,
     });
   } catch (error) {

@@ -26,7 +26,7 @@ exports.submitWaste = async (req, res) => {
 
     const entry = await getOrCreateEntry(req.userId, date);
 
-    entry.waste.push({
+    entry.waste.entries.push({
       category,
       items,
       quantityLabel,
@@ -35,14 +35,16 @@ exports.submitWaste = async (req, res) => {
       co2Saving,
       submitted: true,
     });
+    entry.waste.submitted = true;
+    entry.waste.skipped = false;
 
     entry.recalculateTotals();
     await entry.save();
 
     res.json({
       message: 'Waste data saved',
-      wasteEntry: entry.waste[entry.waste.length - 1],
-      allWaste: entry.waste,
+      wasteEntry: entry.waste.entries[entry.waste.entries.length - 1],
+      allWaste: entry.waste.entries,
       totalCO2Emission: entry.totalCO2Emission,
       totalCO2Saving: entry.totalCO2Saving,
     });
@@ -71,7 +73,9 @@ exports.saveAsPrevious = async (req, res) => {
     }
 
     const entry = await getOrCreateEntry(req.userId, date);
-    entry.waste = previousEntry.waste.map((w) => ({ ...w.toObject() }));
+    entry.waste.entries = previousEntry.waste.entries.map((w) => ({ ...w.toObject() }));
+    entry.waste.submitted = true;
+    entry.waste.skipped = false;
 
     entry.recalculateTotals();
     await entry.save();
@@ -97,7 +101,9 @@ exports.skipWaste = async (req, res) => {
     const date = req.body.date || getTodayStr();
 
     const entry = await getOrCreateEntry(req.userId, date);
-    entry.waste = [];
+    entry.waste.entries = [];
+    entry.waste.skipped = true;
+    entry.waste.submitted = true;
 
     entry.recalculateTotals();
     await entry.save();
@@ -106,6 +112,7 @@ exports.skipWaste = async (req, res) => {
       message: 'Waste skipped for today',
       totalCO2Emission: entry.totalCO2Emission,
       totalCO2Saving: entry.totalCO2Saving,
+      waste: entry.waste,
     });
   } catch (error) {
     console.error('Waste skip error:', error);
@@ -123,7 +130,7 @@ exports.getWaste = async (req, res) => {
     const entry = await DailyEntry.findOne({ userId: req.userId, date });
 
     res.json({
-      waste: entry?.waste || [],
+      waste: entry?.waste || { entries: [], skipped: false, submitted: false },
       date,
     });
   } catch (error) {

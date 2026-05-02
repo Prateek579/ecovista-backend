@@ -57,14 +57,14 @@ exports.getRange = async (req, res) => {
       date: entry.date,
       totalCO2Emission: entry.totalCO2Emission,
       totalCO2Saving: entry.totalCO2Saving,
-      travel: (entry.travel?.bike?.co2Emission || 0) +
-        (entry.travel?.car?.co2Emission || 0) +
-        (entry.travel?.public_transport?.co2Emission || 0),
-      food: (entry.food?.breakfast?.co2Emission || 0) +
-        (entry.food?.lunch?.co2Emission || 0) +
-        (entry.food?.dinner?.co2Emission || 0),
-      waste: entry.waste?.reduce((sum, w) => sum + (w.co2Emission || 0), 0) || 0,
-      electricity: entry.electricity?.entries?.reduce((sum, e) => sum + (e.co2Emission || 0), 0) || 0,
+      travel: (entry?.travel?.bike?.co2Emission || 0) +
+        (entry?.travel?.car?.co2Emission || 0) +
+        (entry?.travel?.public_transport?.co2Emission || 0),
+      food: (entry?.food?.breakfast?.co2Emission || 0) +
+        (entry?.food?.lunch?.co2Emission || 0) +
+        (entry?.food?.dinner?.co2Emission || 0),
+      waste: (Array.isArray(entry?.waste) ? entry?.waste : (entry?.waste?.entries || [])).reduce((sum, w) => sum + (w?.co2Emission || 0), 0),
+      electricity: (entry?.electricity?.entries || []).reduce((sum, e) => sum + (e?.co2Emission || 0), 0),
     }));
 
     res.json({ data, start, end });
@@ -189,8 +189,8 @@ exports.getInsights = async (req, res) => {
       food: (entry?.food?.breakfast?.co2Emission || 0) +
         (entry?.food?.lunch?.co2Emission || 0) +
         (entry?.food?.dinner?.co2Emission || 0),
-      waste: entry?.waste?.reduce((sum, w) => sum + (w.co2Emission || 0), 0) || 0,
-      electricity: entry?.electricity?.entries?.reduce((sum, e) => sum + (e.co2Emission || 0), 0) || 0,
+      waste: (Array.isArray(entry?.waste) ? entry?.waste : (entry?.waste?.entries || [])).reduce((sum, w) => sum + (w?.co2Emission || 0), 0),
+      electricity: (entry?.electricity?.entries || []).reduce((sum, e) => sum + (e?.co2Emission || 0), 0),
     };
 
     // Find highest emission category
