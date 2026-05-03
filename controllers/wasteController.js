@@ -26,6 +26,10 @@ exports.submitWaste = async (req, res) => {
 
     const entry = await getOrCreateEntry(req.userId, date);
 
+    if (entry.waste.isLocked) {
+      return res.status(403).json({ error: 'Waste section is locked for today' });
+    }
+
     entry.waste.entries.push({
       category,
       items,
@@ -76,6 +80,7 @@ exports.saveAsPrevious = async (req, res) => {
     entry.waste.entries = previousEntry.waste.entries.map((w) => ({ ...w.toObject() }));
     entry.waste.submitted = true;
     entry.waste.skipped = false;
+    entry.waste.isLocked = true;
 
     entry.recalculateTotals();
     await entry.save();
@@ -104,6 +109,7 @@ exports.skipWaste = async (req, res) => {
     entry.waste.entries = [];
     entry.waste.skipped = true;
     entry.waste.submitted = true;
+    entry.waste.isLocked = true;
 
     entry.recalculateTotals();
     await entry.save();

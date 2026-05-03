@@ -23,7 +23,7 @@ exports.getProfile = async (req, res) => {
  */
 exports.updateProfile = async (req, res) => {
   try {
-    const { name, age, gender, country, state, district } = req.body;
+    const { name, age, gender, country, state, district, location } = req.body;
 
     const user = await User.findById(req.userId);
     if (!user) {
@@ -36,6 +36,9 @@ exports.updateProfile = async (req, res) => {
     if (country) user.country = country;
     if (state) user.state = state;
     if (district) user.district = district;
+    if (location && typeof location.lat === 'number' && typeof location.lon === 'number') {
+      user.location = location;
+    }
 
     await user.save();
 

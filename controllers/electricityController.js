@@ -25,6 +25,10 @@ exports.submitElectricity = async (req, res) => {
 
     const entry = await getOrCreateEntry(req.userId, date);
 
+    if (entry.electricity.isLocked) {
+      return res.status(403).json({ error: 'Electricity section is locked for today' });
+    }
+
     // Build a set of already-saved appliance keys
     const existingKeys = new Set(
       (entry.electricity.entries || []).map((e) => e.appliance)
@@ -86,6 +90,7 @@ exports.saveAsPrevious = async (req, res) => {
       entries: previousEntry.electricity.entries.map((e) => ({ ...e.toObject() })),
       skipped: false,
       submitted: true,
+      isLocked: true,
     };
 
     entry.recalculateTotals();
@@ -116,6 +121,7 @@ exports.skipElectricity = async (req, res) => {
       entries: [],
       skipped: true,
       submitted: true,
+      isLocked: true,
     };
 
     entry.recalculateTotals();

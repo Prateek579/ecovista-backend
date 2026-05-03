@@ -57,6 +57,10 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  location: {
+    lat: { type: Number, default: null },
+    lon: { type: Number, default: null },
+  },
   createdAt: {
     type: Date,
     default: Date.now,

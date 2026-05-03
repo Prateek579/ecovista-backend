@@ -14,6 +14,7 @@ const googlefitRoutes = require('./routes/googlefit');
 const analyticsRoutes = require('./routes/analytics');
 const leaderboardRoutes = require('./routes/leaderboard');
 const profileRoutes = require('./routes/profile');
+const aqiRoutes = require('./routes/aqi');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -36,6 +37,7 @@ app.use('/api/googlefit', googlefitRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/aqi', aqiRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

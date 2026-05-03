@@ -66,6 +66,7 @@ const dailyEntrySchema = new mongoose.Schema({
     },
     skipped: { type: Boolean, default: false },
     submitted: { type: Boolean, default: false },
+    isLocked: { type: Boolean, default: false },
   },
   electricity: {
     entries: {
@@ -74,6 +75,7 @@ const dailyEntrySchema = new mongoose.Schema({
     },
     skipped: { type: Boolean, default: false },
     submitted: { type: Boolean, default: false },
+    isLocked: { type: Boolean, default: false },
   },
   googleFit: {
     type: googleFitSchema,
