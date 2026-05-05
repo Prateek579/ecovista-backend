@@ -124,30 +124,66 @@ exports.autoSyncGoogleFit = async (req, res) => {
     const date = req.query.date || getTodayStr();
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const endOfDay = now.getTime();
+    let endOfDay = now.getTime();
+    
+    // Ensure end time is at least 1 second after start time to avoid 400 error
+    if (endOfDay <= startOfDay) {
+      endOfDay = startOfDay + 1000;
+    }
 
     // Fetch from Google
-    const response = await axios.post(
-      'https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate',
-      {
-        aggregateBy: [{ dataTypeName: 'com.google.distance.delta' }],
-        bucketByActivityType: { minDurationMillis: 0 },
-        startTimeMillis: startOfDay,
-        endTimeMillis: endOfDay,
-      },
-      {
-        headers: { Authorization: `Bearer ${token}` }
+    let response;
+    try {
+      response = await axios.post(
+        'https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate',
+        {
+          aggregateBy: [
+            { dataTypeName: 'com.google.distance.delta' },
+            { dataTypeName: 'com.google.activity.segment' }
+          ],
+          bucketByActivitySegment: { minDurationMillis: 0 },
+          startTimeMillis: startOfDay.toString(),
+          endTimeMillis: endOfDay.toString(),
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      );
+    } catch (err) {
+      if (err.response?.status === 400 && err.response?.data?.error?.message?.includes('unknown datasource')) {
+        console.warn('Falling back to simple time-based aggregation due to unknown activity datasource');
+        // Fallback: Just get total distance for the day if activity segments are broken
+        response = await axios.post(
+          'https://www.googleapis.com/fitness/v1/users/me/dataset:aggregate',
+          {
+            aggregateBy: [{ dataTypeName: 'com.google.distance.delta' }],
+            bucketByTime: { durationMillis: 86400000 }, 
+            startTimeMillis: startOfDay.toString(),
+            endTimeMillis: endOfDay.toString(),
+          },
+          {
+            headers: { Authorization: `Bearer ${token}` }
+          }
+        );
+      } else {
+        throw err;
       }
-    );
-
+    }
+    console.log("Response",response)
     let walkingKm = 0, runningKm = 0, cyclingKm = 0;
     if (response.data.bucket) {
       response.data.bucket.forEach(bucket => {
-        const distance = bucket.dataset[0]?.point[0]?.value[0]?.fpVal || 0;
-        const distKm = distance / 1000;
-        if (bucket.activity === 7) walkingKm += distKm;
-        else if (bucket.activity === 8) runningKm += distKm;
-        else if (bucket.activity === 1) cyclingKm += distKm;
+        const point = bucket.dataset.find(ds => ds.point.length > 0)?.point[0];
+        if (point) {
+          const value = point.value[0];
+          const distance = value?.fpVal || value?.intVal || 0;
+          const distKm = distance / 1000;
+          
+          if (bucket.activity === 7) walkingKm += distKm;
+          else if (bucket.activity === 8) runningKm += distKm;
+          else if (bucket.activity === 1) cyclingKm += distKm;
+          else if (!bucket.activity && distKm > 0) walkingKm += distKm; // Default to walking for non-segmented data
+        }
       });
     }
 
@@ -159,12 +195,16 @@ exports.autoSyncGoogleFit = async (req, res) => {
 
     res.json({ googleFit: entry.googleFit, isGoogleConnected: true });
   } catch (error) {
-    console.error('Auto sync error:', error);
+    if (error.response) {
+      console.error('Google Fit API Error:', JSON.stringify(error.response.data, null, 2));
+    } else {
+      console.error('Auto sync error:', error.message);
+    }
     // If refresh token is invalid, disconnect
-    if (error.message?.includes('invalid_grant')) {
+    if (error.response?.data?.error === 'invalid_grant' || error.message?.includes('invalid_grant')) {
       await User.findByIdAndUpdate(req.userId, { isGoogleConnected: false, googleRefreshToken: null });
     }
-    res.status(500).json({ error: 'Auto sync failed' });
+    res.status(500).json({ error: 'Auto sync failed', details: error.response?.data });
   }
 };
 
